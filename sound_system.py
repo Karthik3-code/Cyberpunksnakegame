@@ -1,4 +1,3 @@
-
 import pygame
 import math
 import array
@@ -42,7 +41,7 @@ class SoundSystem:
 
         if self.game_over_sound:
             self.game_over_sound.set_volume(0.7)
-
+        pygame.mixer.set_num_channels(8)
     # ----------------------------------
     # CONVERT SAMPLES INTO PYGAME SOUND
     # ----------------------------------
@@ -209,10 +208,13 @@ class SoundSystem:
     # ----------------------------------
 
     def play_music(self):
+     
 
-        if self.music:
+     if self.available and self.music:
+
+        if not pygame.mixer.get_busy():
+
             self.music.play(loops=-1)
-
     # ----------------------------------
     # PLAY EATING SOUND
     # ----------------------------------
