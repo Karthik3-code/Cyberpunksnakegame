@@ -1,450 +1,477 @@
 
 import pygame
-import random
 import math
+import array
+import os
 
 
-class VisualEffects:
+class SoundSystem:
+
     def __init__(self):
-        # Main cyberpunk colours
-        self.background_top = (5, 5, 25)
-        self.background_bottom = (15, 10, 45)
 
-        self.neon_blue = (0, 220, 255)
-        self.neon_pink = (255, 20, 180)
-        self.neon_purple = (130, 40, 255)
+        # Audio availability
+        self.available = True
 
-        self.grid_color = (20, 100, 180)
+        # Safe default values
+        self.music_channel = None
+        self.music_volume = 0.40
+        self.volume_step = 0.05
 
-        # Animation counters
-        self.frame = 0
+        self.music_tracks = []
+        self.music_track_names = []
+        self.current_track_index = 0
+        self.music = None
 
-        # Rain particles
-        self.rain = []
+        self.eat_sound = None
+        self.game_over_sound = None
 
-        for _ in range(100):
-            self.rain.append({
-                "x": random.randint(0, 900),
-                "y": random.randint(0, 600),
-                "speed": random.randint(5, 12),
-                "length": random.randint(8, 18)
-            })
+        self.sample_rate = 22050
+        self.sample_size = -16
+        self.channels = 1
 
-        # Floating neon particles
-        self.particles = []
+        # Initialize audio
+        if not pygame.mixer.get_init():
 
-        for _ in range(35):
-            self.particles.append({
-                "x": random.randint(0, 900),
-                "y": random.randint(40, 600),
-                "speed": random.uniform(0.3, 1.2),
-                "size": random.randint(1, 3),
-                "phase": random.uniform(0, math.pi * 2)
-            })
-
-        # City skyline data is generated once, preventing flickering
-        self.buildings = []
-        self.building_size = None
-
-    def create_city(self, width, height):
-        """Generate a stable city skyline."""
-
-        self.buildings = []
-
-        x = 0
-
-        while x < width:
-            building_width = random.randint(45, 85)
-            building_height = random.randint(90, 190)
-
-            building_y = height - building_height
-
-            windows = []
-
-            for wx in range(8, building_width - 8, 13):
-                for wy in range(12, building_height - 10, 18):
-
-                    # Each window has a fixed appearance
-                    if random.random() < 0.65:
-                        windows.append({
-                            "x": wx,
-                            "y": wy,
-                            "color": random.choice([
-                                (0, 120, 180),
-                                (0, 180, 220),
-                                (120, 40, 180),
-                                (180, 30, 130)
-                            ])
-                        })
-
-            self.buildings.append({
-                "x": x,
-                "y": building_y,
-                "width": building_width,
-                "height": building_height,
-                "windows": windows
-            })
-
-            x += building_width + random.randint(5, 12)
-
-        self.building_size = (width, height)
-
-    def draw_gradient(self, screen, width, height):
-        """Draw a dark blue-to-purple gradient."""
-
-        for y in range(height):
-            amount = y / max(height, 1)
-
-            r = int(
-                self.background_top[0] +
-                (self.background_bottom[0] - self.background_top[0]) * amount
-            )
-
-            g = int(
-                self.background_top[1] +
-                (self.background_bottom[1] - self.background_top[1]) * amount
-            )
-
-            b = int(
-                self.background_top[2] +
-                (self.background_bottom[2] - self.background_top[2]) * amount
-            )
-
-            pygame.draw.line(
-                screen,
-                (r, g, b),
-                (0, y),
-                (width, y)
-            )
-
-    def draw_city(self, screen, width, height):
-        """Draw the futuristic city skyline."""
-
-        if self.building_size != (width, height):
-            self.create_city(width, height)
-
-        for building in self.buildings:
-            x = building["x"]
-            y = building["y"]
-            w = building["width"]
-            h = building["height"]
-
-            # Main building
-            pygame.draw.rect(
-                screen,
-                (8, 12, 35),
-                (x, y, w, h)
-            )
-
-            # Neon building outline
-            pygame.draw.line(
-                screen,
-                (20, 80, 150),
-                (x, y),
-                (x + w, y),
-                2
-            )
-
-            pygame.draw.line(
-                screen,
-                (15, 55, 110),
-                (x, y),
-                (x, height),
-                1
-            )
-
-            # Stable glowing windows
-            for window in building["windows"]:
-                wx = x + window["x"]
-                wy = y + window["y"]
-
-                pygame.draw.rect(
-                    screen,
-                    window["color"],
-                    (wx, wy, 5, 8)
+            try:
+                pygame.mixer.init(
+                    frequency=22050,
+                    size=-16,
+                    channels=1,
+                    buffer=512
                 )
 
-        # Horizon glow
-        glow_surface = pygame.Surface(
-            (width, 35),
-            pygame.SRCALPHA
-        )
+            except pygame.error as error:
 
-        pygame.draw.rect(
-            glow_surface,
-            (0, 100, 180, 35),
-            (0, 0, width, 35)
-        )
+                print("Audio initialization failed:", error)
+                self.available = False
+                return
 
-        screen.blit(
-            glow_surface,
-            (0, height - 35)
-        )
+        mixer_settings = pygame.mixer.get_init()
 
-    def draw_grid(self, screen, width, height, top_bar, cell):
-        """Draw a visible animated neon grid."""
-
-        grid_surface = pygame.Surface(
-            (width, height),
-            pygame.SRCALPHA
-        )
-
-        offset = (self.frame * 1.5) % cell
-
-        # Vertical grid lines
-        for x in range(0, width + cell, cell):
-            pygame.draw.line(
-                grid_surface,
-                (0, 170, 230, 45),
-                (x, top_bar),
-                (x, height),
-                1
-            )
-
-        # Horizontal grid lines
-        for y in range(top_bar, height + cell, cell):
-            animated_y = int(y + offset)
-
-            if animated_y <= height:
-                pygame.draw.line(
-                    grid_surface,
-                    (0, 180, 255, 65),
-                    (0, animated_y),
-                    (width, animated_y),
-                    1
-                )
-
-        screen.blit(grid_surface, (0, 0))
-
-    def draw_rain(self, screen, width, height, top_bar):
-        """Draw animated cyberpunk rain."""
-
-        for drop in self.rain:
-            x = drop["x"]
-            y = drop["y"]
-
-            pygame.draw.line(
-                screen,
-                (20, 100, 160),
-                (x, y),
-                (x - 3, y + drop["length"]),
-                1
-            )
-
-            drop["y"] += drop["speed"]
-            drop["x"] -= 1
-
-            if drop["y"] > height:
-                drop["y"] = random.randint(top_bar - 50, top_bar)
-                drop["x"] = random.randint(0, width)
-
-            if drop["x"] < 0:
-                drop["x"] = width
-
-    def draw_particles(self, screen, width, height, top_bar):
-        """Draw softly floating neon particles."""
-
-        for particle in self.particles:
-            x = int(particle["x"])
-            y = int(particle["y"])
-
-            pulse = (
-                math.sin(self.frame * 0.06 + particle["phase"]) + 1
-            ) / 2
-
-            brightness = int(100 + pulse * 155)
-
-            color = (
-                0,
-                brightness // 2,
-                brightness
-            )
-
-            pygame.draw.circle(
-                screen,
-                color,
-                (x, y),
-                particle["size"]
-            )
-
-            particle["y"] -= particle["speed"]
-
-            if particle["y"] < top_bar:
-                particle["y"] = height
-
-            if particle["x"] > width:
-                particle["x"] = 0
-
-    def draw_city_sign(self, screen, width, top_bar):
-        """Draw a fully visible NEO CITY neon sign."""
-
-        sign_width = 155
-        sign_height = 42
-
-        sign_x = max(5, width - sign_width - 15)
-        sign_y = top_bar + 12
-
-        sign_surface = pygame.Surface(
-            (sign_width, sign_height),
-            pygame.SRCALPHA
-        )
-
-        # Dark sign background
-        pygame.draw.rect(
-            sign_surface,
-            (5, 5, 25, 225),
-            (0, 0, sign_width, sign_height),
-            border_radius=6
-        )
-
-        # Neon border
-        pygame.draw.rect(
-            sign_surface,
-            (0, 180, 255, 255),
-            (0, 0, sign_width, sign_height),
-            width=2,
-            border_radius=6
-        )
-
-        # Animated pink glow
-        pulse = (math.sin(self.frame * 0.08) + 1) / 2
-
-        text_color = (
-            255,
-            int(100 + pulse * 100),
-            230
-        )
-
-        font = pygame.font.SysFont("consolas", 23, bold=True)
-
-        text = font.render(
-            "NEO CITY",
-            True,
-            text_color
-        )
-
-        text_rect = text.get_rect(
-            center=(sign_width // 2, sign_height // 2)
-        )
-
-        sign_surface.blit(text, text_rect)
-
-        screen.blit(
-            sign_surface,
-            (sign_x, sign_y)
-        )
-
-    def draw_background(self, screen, width, height, top_bar, cell):
-        """Draw all background effects."""
-
-        self.frame += 1
-
-        # 1. Dark gradient
-        self.draw_gradient(screen, width, height)
-
-        # 2. City skyline
-        self.draw_city(screen, width, height)
-
-        # 3. Neon grid
-        self.draw_grid(
-            screen,
-            width,
-            height,
-            top_bar,
-            cell
-        )
-
-        # 4. Animated rain
-        self.draw_rain(
-            screen,
-            width,
-            height,
-            top_bar
-        )
-
-        # 5. Floating particles
-        self.draw_particles(
-            screen,
-            width,
-            height,
-            top_bar
-        )
-
-        # 6. Draw sign last so the grid and rain don't cover it
-        self.draw_city_sign(
-            screen,
-            width,
-            top_bar
-        )
-
-    
-    def draw_food(self, screen, food, cell):
-        """Draw pulsing glowing neon food."""
-
-        if food is None:
+        if not mixer_settings:
+            self.available = False
             return
 
-        pulse = (
-            math.sin(pygame.time.get_ticks() * 0.006) + 1
-        ) / 2
-
-        radius = int(cell * (0.30 + pulse * 0.12))
-
-        # Food coordinates are already in pixels!
-        center_x = food[0] + cell // 2
-        center_y = food[1] + cell // 2
-
-        # Outer pink glow
-        glow_surface = pygame.Surface(
-            (cell * 3, cell * 3),
-            pygame.SRCALPHA
+        self.sample_rate, self.sample_size, self.channels = (
+            mixer_settings
         )
 
-        glow_center = (cell * 3 // 2, cell * 3 // 2)
+        pygame.mixer.set_num_channels(8)
 
-        pygame.draw.circle(
-            glow_surface,
-            (255, 0, 180, 35),
-            glow_center,
-            cell
+        # Dedicated background music channel
+        self.music_channel = pygame.mixer.Channel(0)
+
+        # Load music files
+        self.load_music_tracks()
+
+        # Use generated music if no files were loaded
+        if self.music_tracks:
+
+            self.music = self.music_tracks[0]
+
+        else:
+
+            self.music = self.create_music()
+
+            if self.music:
+
+                self.music_tracks.append(self.music)
+
+                self.music_track_names.append(
+                    "Generated Synthwave"
+                )
+
+        # Create sound effects
+        self.eat_sound = self.create_eat_sound()
+        self.game_over_sound = self.create_game_over_sound()
+
+        if self.eat_sound:
+            self.eat_sound.set_volume(0.65)
+
+        if self.game_over_sound:
+            self.game_over_sound.set_volume(0.7)
+
+    # ----------------------------------
+    # LOAD MUSIC FILES
+    # ----------------------------------
+
+    def load_music_tracks(self):
+
+        if not self.available:
+            return
+
+        music_folder = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "music"
         )
 
-        pygame.draw.circle(
-            glow_surface,
-            (255, 0, 180, 65),
-            glow_center,
-            int(cell * 0.7)
-        )
+        if not os.path.isdir(music_folder):
 
-        screen.blit(
-            glow_surface,
-            (
-                center_x - cell * 3 // 2,
-                center_y - cell * 3 // 2
+            print("Music folder not found.")
+            return
+
+        for filename in sorted(os.listdir(music_folder)):
+
+            if filename.lower().endswith(".ogg"):
+
+                path = os.path.join(
+                    music_folder,
+                    filename
+                )
+
+                try:
+
+                    track = pygame.mixer.Sound(path)
+                    track.set_volume(1.0)
+
+                    self.music_tracks.append(track)
+                    self.music_track_names.append(filename)
+
+                    print("Loaded music:", filename)
+
+                except pygame.error as error:
+
+                    print(
+                        "Could not load",
+                        filename,
+                        error
+                    )
+
+    # ----------------------------------
+    # CONVERT SAMPLES INTO PYGAME SOUND
+    # ----------------------------------
+
+    def make_sound(self, samples):
+
+        if not self.available:
+            return None
+
+        audio = array.array("h")
+
+        for sample in samples:
+
+            value = int(
+                max(-1.0, min(1.0, sample)) * 32767
             )
+
+            for _ in range(self.channels):
+                audio.append(value)
+
+        try:
+
+            return pygame.mixer.Sound(
+                buffer=audio.tobytes()
+            )
+
+        except pygame.error as error:
+
+            print("Could not create sound:", error)
+            return None
+
+    # ----------------------------------
+    # CREATE SYNTHWAVE BACKGROUND MUSIC
+    # ----------------------------------
+
+    def create_music(self):
+
+        if not self.available:
+            return None
+
+        sr = self.sample_rate
+
+        bpm = 110
+        beat = 60 / bpm
+        duration = beat * 16
+
+        total_samples = int(sr * duration)
+
+        notes = [
+            220.00, 261.63, 329.63, 392.00,
+            440.00, 392.00, 329.63, 261.63,
+            196.00, 246.94, 293.66, 392.00,
+            440.00, 392.00, 293.66, 246.94
+        ]
+
+        samples = []
+
+        for i in range(total_samples):
+
+            t = i / sr
+
+            step = int(t / (beat / 2)) % len(notes)
+            frequency = notes[step]
+
+            lead = (
+                math.sin(2 * math.pi * frequency * t)
+                + 0.3 * math.sin(
+                    2 * math.pi * frequency * 2 * t
+                )
+            ) * 0.13
+
+            bass_frequency = notes[
+                (step // 4 * 4) % len(notes)
+            ] / 2
+
+            bass = (
+                math.sin(
+                    2 * math.pi * bass_frequency * t
+                ) * 0.20
+            )
+
+            pad = (
+                math.sin(2 * math.pi * 110 * t)
+                + math.sin(2 * math.pi * 164.81 * t)
+            ) * 0.045
+
+            beat_position = t % beat
+            kick = 0
+
+            if beat_position < 0.14:
+
+                kick = (
+                    math.sin(
+                        2 * math.pi
+                        * (65 - 30 * beat_position)
+                        * t
+                    )
+                    * math.exp(-beat_position * 24)
+                    * 0.22
+                )
+
+            music_sample = lead + bass + pad + kick
+
+            samples.append(music_sample * 0.75)
+
+        return self.make_sound(samples)
+
+    # ----------------------------------
+    # CREATE FOOD EATING SOUND
+    # ----------------------------------
+
+    def create_eat_sound(self):
+
+        if not self.available:
+            return None
+
+        sr = self.sample_rate
+        duration = 0.22
+
+        samples = []
+
+        for i in range(int(sr * duration)):
+
+            t = i / sr
+            frequency = 600 + 900 * t
+
+            tone = math.sin(
+                2 * math.pi * frequency * t
+            )
+
+            envelope = math.exp(-t * 13)
+
+            samples.append(
+                tone * envelope * 0.65
+            )
+
+        return self.make_sound(samples)
+
+    # ----------------------------------
+    # CREATE GAME OVER SOUND
+    # ----------------------------------
+
+    def create_game_over_sound(self):
+
+        if not self.available:
+            return None
+
+        sr = self.sample_rate
+        duration = 0.9
+
+        samples = []
+
+        for i in range(int(sr * duration)):
+
+            t = i / sr
+            frequency = 400 - 250 * (t / duration)
+
+            tone = math.sin(
+                2 * math.pi * frequency * t
+            )
+
+            envelope = math.exp(-t * 2.5)
+
+            samples.append(
+                tone * envelope * 0.65
+            )
+
+        return self.make_sound(samples)
+
+    # ----------------------------------
+    # PLAY BACKGROUND MUSIC
+    # ----------------------------------
+
+    def play_music(self):
+
+        if not self.available:
+            return
+
+        if not self.music:
+            return
+
+        if self.music_channel is None:
+            return
+
+        if not self.music_channel.get_busy():
+
+            self.music_channel.set_volume(
+                self.music_volume
+            )
+
+            self.music_channel.play(
+                self.music,
+                loops=-1
+            )
+
+    # ----------------------------------
+    # STOP BACKGROUND MUSIC
+    # ----------------------------------
+
+    def stop_music(self):
+
+        if self.available and self.music_channel:
+
+            self.music_channel.stop()
+
+    # ----------------------------------
+    # NEXT TRACK
+    # ----------------------------------
+
+    def next_track(self):
+
+        if not self.available or not self.music_tracks:
+            return
+
+        was_playing = self.music_channel.get_busy()
+
+        self.music_channel.stop()
+
+        self.current_track_index = (
+            self.current_track_index + 1
+        ) % len(self.music_tracks)
+
+        self.music = self.music_tracks[
+            self.current_track_index
+        ]
+
+        print(
+            "Now playing:",
+            self.current_track_name()
         )
 
-        # Main food orb
-        pygame.draw.circle(
-            screen,
-            (255, 20, 180),
-            (center_x, center_y),
-            radius
+        if was_playing:
+            self.play_music()
+
+    # ----------------------------------
+    # CURRENT TRACK NAME
+    # ----------------------------------
+
+    def current_track_name(self):
+
+        if not self.music_track_names:
+            return "No track"
+
+        return self.music_track_names[
+            self.current_track_index
+        ]
+
+    # ----------------------------------
+    # MUSIC VOLUME
+    # ----------------------------------
+
+    def set_music_volume(self, volume):
+
+        self.music_volume = max(
+            0.0,
+            min(1.0, volume)
         )
 
-        # Bright inner core
-        pygame.draw.circle(
-            screen,
-            (255, 180, 245),
-            (center_x - 2, center_y - 2),
-            max(2, radius // 3)
+        if self.available and self.music_channel:
+
+            self.music_channel.set_volume(
+                self.music_volume
+            )
+
+        print(
+            "Music volume:",
+            round(self.music_volume * 100),
+            "%"
         )
 
-        # Neon outline
-        pygame.draw.circle(
-            screen,
-            (255, 80, 220),
-            (center_x, center_y),
-            radius,
-            2
+    # ----------------------------------
+    # INCREASE MUSIC VOLUME
+    # ----------------------------------
+
+    def increase_music_volume(self):
+
+        self.set_music_volume(
+            self.music_volume + self.volume_step
         )
+
+    # ----------------------------------
+    # DECREASE MUSIC VOLUME
+    # ----------------------------------
+
+    def decrease_music_volume(self):
+
+        self.set_music_volume(
+            self.music_volume - self.volume_step
+        )
+
+    # ----------------------------------
+    # PLAY FOOD EATING SOUND
+    # ----------------------------------
+
+    def play_eat(self):
+
+        if self.available and self.eat_sound:
+            self.eat_sound.play()
+
+    # ----------------------------------
+    # PLAY GAME OVER SOUND
+    # ----------------------------------
+
+    def play_game_over(self):
+
+        self.stop_music()
+
+        if self.available and self.game_over_sound:
+            self.game_over_sound.play()
+
+    # ----------------------------------
+    # COMPATIBILITY WITH MAIN.PY
+    # ----------------------------------
+
+    def get_music_reactivity(self):
+
+        # No beat detection or audio analysis.
+        # Kept only so older main.py code remains compatible.
+
+        return {
+            "beat": False,
+            "bass": 0.0,
+            "energy": 0.0
+        }
+
+    # ----------------------------------
+    # STOP ALL AUDIO
+    # ----------------------------------
+
+    def stop(self):
+
+        if not self.available:
+            return
+
+        if self.music_channel:
+            self.music_channel.stop()
+
+        pygame.mixer.stop()
