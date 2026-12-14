@@ -17,14 +17,15 @@ pygame.init()
 sounds = SoundSystem()
 
 # Screen settings
-WIDTH = 900
-HEIGHT = 600
 CELL = 20
 TOP_BAR = 40
 FPS = 12
 MENU_FPS = 60
 
-screen = pygame.display.set_mode((WIDTH, HEIGHT))
+# Fullscreen
+screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+WIDTH, HEIGHT = screen.get_size()
+
 pygame.display.set_caption("CYBERPUNK SNAKE")
 
 visuals = VisualEffects()
@@ -82,13 +83,15 @@ sfx_enabled = True
 # ==========================================
 
 def start_music():
-    if music_enabled and sounds.available and sounds.music:
-        sounds.music.play(loops=-1)
+
+    if music_enabled and sounds.available:
+        sounds.play_music()
 
 
 def stop_music():
-    if sounds.available and sounds.music:
-        sounds.music.stop()
+
+    if sounds.available:
+        sounds.stop_music()
 
 
 # ==========================================
@@ -96,6 +99,7 @@ def stop_music():
 # ==========================================
 
 def reset_game():
+
     global snake, food
     global direction, next_direction
     global score, level, game_over
@@ -127,6 +131,7 @@ def reset_game():
 # ==========================================
 
 def create_food():
+
     available_positions = []
 
     for x in range(0, WIDTH, CELL):
@@ -147,65 +152,125 @@ def create_food():
 # DRAW BACKGROUND
 # ==========================================
 
+
+
+
 def draw_background():
+
     visuals.draw_background(
-        screen, WIDTH, HEIGHT, TOP_BAR, CELL
+        screen,
+        WIDTH,
+        HEIGHT,
+        TOP_BAR,
+        CELL
     )
 
+    
 
 # ==========================================
 # NEON GLOW EFFECT
 # ==========================================
 
-def draw_glow(position, color):
-
-    x, y = position
-
-    glow_surface = pygame.Surface(
-        (CELL * 3, CELL * 3),
-        pygame.SRCALPHA
-    )
-
-    for radius, alpha in [
-        (18, 25),
-        (14, 45),
-        (10, 80)
-    ]:
-
-        pygame.draw.circle(
-            glow_surface,
-            (*color, alpha),
-            (CELL * 3 // 2, CELL * 3 // 2),
-            radius
-        )
-
-    screen.blit(
-        glow_surface,
-        (x - CELL, y - CELL)
-    )
-
-    pygame.draw.rect(
-        screen,
-        color,
-        (x + 2, y + 2, CELL - 4, CELL - 4),
-        border_radius=5
-    )
-
-
-# ==========================================
-# DRAW SNAKE
-# ==========================================
-
 def draw_snake():
 
-    for index, segment in enumerate(snake):
+    # Draw the snake body as connected rounded circles
+    for index, (x, y) in enumerate(snake[1:], start=1):
 
-        if index == 0:
-            color = CYAN
+        gradient = min(index / max(len(snake) - 1, 1), 1)
+
+        body_color = (
+            0,
+            int(220 - gradient * 45),
+            int(255 - gradient * 125)
+        )
+
+        center = (x + CELL // 2, y + CELL // 2)
+
+        # Simple outer glow
+        pygame.draw.circle(
+            screen,
+            (0, 65, 85),
+            center,
+            CELL // 2 + 3
+        )
+
+        # Solid rounded body segment
+        pygame.draw.circle(
+            screen,
+            body_color,
+            center,
+            CELL // 2 - 1
+        )
+
+    # Draw circular head
+    if snake:
+
+        x, y = snake[0]
+        center = (x + CELL // 2, y + CELL // 2)
+
+        pygame.draw.circle(
+            screen,
+            (0, 80, 110),
+            center,
+            CELL // 2 + 4
+        )
+
+        pygame.draw.circle(
+            screen,
+            (80, 220, 255),
+            center,
+            CELL // 2
+        )
+
+        # Inner head highlight
+        pygame.draw.circle(
+            screen,
+            (150, 245, 255),
+            center,
+            CELL // 2 - 4
+        )
+
+        # Eyes based on movement direction
+        if direction == (CELL, 0):
+            eyes = [
+                (x + 14, y + 6),
+                (x + 14, y + 14)
+            ]
+
+        elif direction == (-CELL, 0):
+            eyes = [
+                (x + 6, y + 6),
+                (x + 6, y + 14)
+            ]
+
+        elif direction == (0, -CELL):
+            eyes = [
+                (x + 6, y + 6),
+                (x + 14, y + 6)
+            ]
+
         else:
-            color = GREEN
+            eyes = [
+                (x + 6, y + 14),
+                (x + 14, y + 14)
+            ]
 
-        draw_glow(segment, color)
+        # Draw eyes
+        for eye in eyes:
+
+            pygame.draw.circle(
+                screen,
+                (5, 20, 35),
+                eye,
+                3
+            )
+
+            pygame.draw.circle(
+                screen,
+                (255, 255, 255),
+                (eye[0] - 1, eye[1] - 1),
+                1
+            )
 
 
 # ==========================================
@@ -213,6 +278,7 @@ def draw_snake():
 # ==========================================
 
 def draw_food():
+
     visuals.draw_food(screen, food, CELL)
 
 
@@ -242,58 +308,272 @@ def draw_ui():
 # GAME OVER SCREEN
 # ==========================================
 
+
+
 def show_game_over():
 
+    # Animation
+    t = pygame.time.get_ticks() * 0.001
+    pulse = (math.sin(t * 3) + 1) / 2
+
+    # Dark overlay
     overlay = pygame.Surface(
         (WIDTH, HEIGHT),
         pygame.SRCALPHA
     )
-
-    overlay.fill((0, 0, 0, 190))
+    overlay.fill((2, 3, 15, 210))
     screen.blit(overlay, (0, 0))
 
-    title = big_font.render(
-        "GAME OVER", True, MAGENTA
+    # Panel dimensions
+    panel_w = min(680, WIDTH - 50)
+    panel_h = min(460, HEIGHT - 50)
+
+    px = (WIDTH - panel_w) // 2
+    py = (HEIGHT - panel_h) // 2
+
+    # Panel shadow
+    shadow = pygame.Surface(
+        (panel_w + 30, panel_h + 30),
+        pygame.SRCALPHA
+    )
+    pygame.draw.rect(
+        shadow,
+        (0, 0, 0, 130),
+        (15, 15, panel_w, panel_h),
+        border_radius=20
+    )
+    screen.blit(shadow, (px - 15, py - 15))
+
+    # Main panel
+    panel = pygame.Surface(
+        (panel_w, panel_h),
+        pygame.SRCALPHA
     )
 
-    final_score = font.render(
-        f"FINAL SCORE: {score}", True, CYAN
+    pygame.draw.rect(
+        panel,
+        (5, 9, 25, 245),
+        (0, 0, panel_w, panel_h),
+        border_radius=18
     )
 
-    restart = font.render(
-        "PRESS R TO RESTART", True, WHITE
+    # Animated neon border
+    border_color = (
+        180 + int(pulse * 75),
+        20,
+        180 + int(pulse * 75)
     )
 
-    menu_text = font.render(
-        "PRESS ESC FOR MENU", True, WHITE
+    pygame.draw.rect(
+        panel,
+        border_color,
+        (1, 1, panel_w - 2, panel_h - 2),
+        3,
+        border_radius=18
+    )
+
+    # Top and bottom neon accents
+    pygame.draw.line(
+        panel,
+        CYAN,
+        (35, 75),
+        (panel_w - 35, 75),
+        2
+    )
+
+    pygame.draw.line(
+        panel,
+        MAGENTA,
+        (35, panel_h - 85),
+        (panel_w - 35, panel_h - 85),
+        2
+    )
+
+    screen.blit(panel, (px, py))
+
+    cx = WIDTH // 2
+
+    # Small top label
+    label_font = pygame.font.SysFont(
+        "consolas", 17, bold=True
+    )
+
+    label = label_font.render(
+        "N E O   C I T Y   //   SYSTEM ALERT",
+        True,
+        CYAN
+    )
+
+    screen.blit(
+        label,
+        label.get_rect(center=(cx, py + 42))
+    )
+
+    # Main title with glow
+    title = title_font.render(
+        "GAME OVER",
+        True,
+        (255, 40, 190)
+    )
+
+    glow = title_font.render(
+        "GAME OVER",
+        True,
+        (100, 0, 100)
+    )
+
+    screen.blit(
+        glow,
+        glow.get_rect(center=(cx + 3, py + 137 + 3))
     )
 
     screen.blit(
         title,
-        title.get_rect(center=(WIDTH // 2, 220))
+        title.get_rect(center=(cx, py + 137))
+    )
+
+    # Subtitle
+    subtitle = small_font.render(
+        "YOUR RUN HAS BEEN TERMINATED",
+        True,
+        (150, 170, 200)
     )
 
     screen.blit(
-        final_score,
-        final_score.get_rect(center=(WIDTH // 2, 290))
+        subtitle,
+        subtitle.get_rect(center=(cx, py + 190))
+    )
+
+    # Score section
+    score_label = font.render(
+        "FINAL SCORE",
+        True,
+        WHITE
     )
 
     screen.blit(
-        restart,
-        restart.get_rect(center=(WIDTH // 2, 350))
+        score_label,
+        score_label.get_rect(center=(cx, py + 240))
+    )
+
+    score_value = big_font.render(
+        str(score),
+        True,
+        CYAN
     )
 
     screen.blit(
-        menu_text,
-        menu_text.get_rect(center=(WIDTH // 2, 400))
+        score_value,
+        score_value.get_rect(center=(cx, py + 292))
     )
 
+    # Level
+    level_text = small_font.render(
+        f"LEVEL REACHED: {level}",
+        True,
+        MAGENTA
+    )
+
+    screen.blit(
+        level_text,
+        level_text.get_rect(center=(cx, py + 340))
+    )
+
+    # Bottom action buttons
+    button_y = py + panel_h - 62
+    button_w = min(230, (panel_w - 65) // 2)
+    button_h = 38
+
+    restart_rect = pygame.Rect(
+        cx - button_w - 10,
+        button_y,
+        button_w,
+        button_h
+    )
+
+    menu_rect = pygame.Rect(
+        cx + 10,
+        button_y,
+        button_w,
+        button_h
+    )
+
+    mouse = pygame.mouse.get_pos()
+
+    # Restart button
+    restart_hover = restart_rect.collidepoint(mouse)
+
+    pygame.draw.rect(
+        screen,
+        (10, 35, 50) if restart_hover else (5, 15, 30),
+        restart_rect,
+        border_radius=7
+    )
+
+    pygame.draw.rect(
+        screen,
+        CYAN,
+        restart_rect,
+        2,
+        border_radius=7
+    )
+
+    restart_text = small_font.render(
+        "R  RESTART",
+        True,
+        WHITE if restart_hover else CYAN
+    )
+
+    screen.blit(
+        restart_text,
+        restart_text.get_rect(center=restart_rect.center)
+    )
+
+    # Main menu button
+    menu_hover = menu_rect.collidepoint(mouse)
+
+    pygame.draw.rect(
+        screen,
+        (45, 10, 40) if menu_hover else (20, 5, 25),
+        menu_rect,
+        border_radius=7
+    )
+
+    pygame.draw.rect(
+        screen,
+        MAGENTA,
+        menu_rect,
+        2,
+        border_radius=7
+    )
+
+    menu_button_text = small_font.render(
+        "ESC  MENU",
+        True,
+        WHITE if menu_hover else MAGENTA
+    )
+
+    screen.blit(
+        menu_button_text,
+        menu_button_text.get_rect(center=menu_rect.center)
+    )
+
+    # Subtle scanlines
+    for y in range(py + 5, py + panel_h - 5, 5):
+        pygame.draw.line(
+            screen,
+            (12, 20, 35),
+            (px + 8, y),
+            (px + panel_w - 8, y),
+            1
+        )
 
 # ==========================================
 # MENU BUTTON HELPERS
 # ==========================================
 
 def get_button_rect(y):
+
     return pygame.Rect(
         WIDTH // 2 - 150,
         y,
@@ -349,8 +629,9 @@ def draw_menu_button(text, y):
 
 def draw_main_menu():
 
-    # Animated title glow
-    pulse = (math.sin(pygame.time.get_ticks() * 0.003) + 1) / 2
+    pulse = (
+        math.sin(pygame.time.get_ticks() * 0.003) + 1
+    ) / 2
 
     title_color = (
         0,
@@ -444,13 +725,16 @@ def handle_menu_click(position):
     if screen_state == "menu":
 
         if get_button_rect(300).collidepoint(position):
+
             reset_game()
             screen_state = "game"
 
         elif get_button_rect(380).collidepoint(position):
+
             screen_state = "settings"
 
         elif get_button_rect(460).collidepoint(position):
+
             running = False
 
     elif screen_state == "settings":
@@ -517,12 +801,14 @@ def handle_input(event):
     global running, screen_state
 
     if event.type == pygame.QUIT:
+
         running = False
         return
 
     if event.type == pygame.MOUSEBUTTONDOWN:
 
         if event.button == 1:
+
             if screen_state in ("menu", "settings"):
                 handle_menu_click(event.pos)
 
@@ -534,15 +820,18 @@ def handle_input(event):
         if event.key == pygame.K_ESCAPE:
 
             if screen_state == "game":
+
                 screen_state = "menu"
 
                 if music_enabled:
                     start_music()
 
             elif screen_state == "settings":
+
                 screen_state = "menu"
 
             else:
+
                 running = False
 
             return
@@ -550,11 +839,16 @@ def handle_input(event):
         # MENU KEYBOARD CONTROLS
         if screen_state == "menu":
 
-            if event.key in (pygame.K_RETURN, pygame.K_SPACE):
+            if event.key in (
+                pygame.K_RETURN,
+                pygame.K_SPACE
+            ):
+
                 reset_game()
                 screen_state = "game"
 
             elif event.key == pygame.K_s:
+
                 screen_state = "settings"
 
             return
@@ -578,25 +872,65 @@ def handle_input(event):
 
             return
 
-        # GAME MOVEMENT CONTROLS
+        # GAME CONTROLS
         if screen_state == "game":
 
-            if event.key in (pygame.K_UP, pygame.K_w):
+            # Switch to next music track
+            if event.key == pygame.K_n:
+
+                if music_enabled:
+                    sounds.next_track()
+
+                return
+
+            # Increase music volume
+            elif event.key in (
+                pygame.K_PLUS,
+                pygame.K_EQUALS,
+                pygame.K_KP_PLUS
+            ):
+
+                sounds.increase_music_volume()
+                return
+
+            # Decrease music volume
+            elif event.key in (
+                pygame.K_MINUS,
+                pygame.K_KP_MINUS
+            ):
+
+                sounds.decrease_music_volume()
+                return
+
+            # Snake movement
+            elif event.key in (
+                pygame.K_UP,
+                pygame.K_w
+            ):
 
                 if direction != (0, CELL):
                     next_direction = (0, -CELL)
 
-            elif event.key in (pygame.K_DOWN, pygame.K_s):
+            elif event.key in (
+                pygame.K_DOWN,
+                pygame.K_s
+            ):
 
                 if direction != (0, -CELL):
                     next_direction = (0, CELL)
 
-            elif event.key in (pygame.K_LEFT, pygame.K_a):
+            elif event.key in (
+                pygame.K_LEFT,
+                pygame.K_a
+            ):
 
                 if direction != (CELL, 0):
                     next_direction = (-CELL, 0)
 
-            elif event.key in (pygame.K_RIGHT, pygame.K_d):
+            elif event.key in (
+                pygame.K_RIGHT,
+                pygame.K_d
+            ):
 
                 if direction != (-CELL, 0):
                     next_direction = (CELL, 0)
@@ -701,8 +1035,14 @@ screen_state = "menu"
 while running:
 
     if screen_state == "game":
-        current_fps = min(FPS + (level - 1) * 2, 25)
+
+        current_fps = min(
+            FPS + (level - 1) * 2,
+            25
+        )
+
     else:
+
         current_fps = MENU_FPS
 
     clock.tick(current_fps)
